@@ -260,13 +260,24 @@ class CycloidProvisionner:
                 e,
             )
 
-    def refresh_token(self):
+    def refresh_token(self, org=None):
         log("refreshing token")
         try:
             self.session.headers.update({"Authorization": f"Bearer {self.token}"})
+            # Refresh in the context of an organization only once it exists.
+            # Before the first org is created there is no org scope yet, so we
+            # refresh a plain user token (no organization_canonical), which the
+            # backend issues with an up-to-date claim. This matters on a re-run
+            # against an already-provisioned env: the admin user already exists,
+            # so the just-logged-in token carries a claim the backend rejects
+            # for the create_org write with 403 UnauthorizedRefreshToken; a
+            # refresh re-reads the user from the DB and is exempt from that
+            # claim-equality check, so the following create_org succeeds (409
+            # "already exists", which the provisioner treats as OK).
+            params = {"organization_canonical": org} if org else {}
             refresh_resp = self.session.get(
                 f"{self.target_url}/user/refresh_token",
-                params={"organization_canonical": "cycloid"},
+                params=params,
             )
             if refresh_resp.status_code != 200:
                 raise Exception(
@@ -308,6 +319,12 @@ class CycloidProvisionner:
 
     def init_token(self):
         self.login()
+        # Refresh right after login (no org scope yet) so the token carries an
+        # up-to-date claim before create_org. On a re-run against an already
+        # provisioned env the plain login token is rejected by create_org with
+        # 403 UnauthorizedRefreshToken; the refresh (exempt from the claim check)
+        # fixes that and makes the provisioner idempotent.
+        self.refresh_token()
 
     def create_org(self):
         log("creating organization")
@@ -346,7 +363,7 @@ class CycloidProvisionner:
     def add_license(self):
         log("adding licence")
         self.fetch_license()
-        self.refresh_token()
+        self.refresh_token("cycloid")
         licence_resp = self.session.post(
             f"{self.target_url}/organizations/cycloid/licence",
             json={
@@ -360,7 +377,7 @@ class CycloidProvisionner:
 
     def create_api_key(self):
         log("creating api key")
-        self.refresh_token()
+        self.refresh_token("cycloid")
         api_resp = self.session.post(
             f"{self.target_url}/organizations/cycloid/api_keys",
             json={
