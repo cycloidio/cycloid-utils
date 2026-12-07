@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import secrets
 import socket
 import string
@@ -81,10 +82,20 @@ class Settings:
             data = response.json()["data"]
             version = data.get("version", "")
             branch = data.get("branch", "")
-            if branch == "master" or "-saas" in version:
+            # Each release lane bakes its own licence public key into the image:
+            # a licence of the other lane fails with "token signature is invalid".
+            # Release builds (tags) report branch "HEAD": a plain vX.Y.Z is prod,
+            # -rc and anything else staging.
+            if (
+                branch == "master"
+                or "-saas" in version
+                or "-dryrun" in version
+                or re.fullmatch(r"v\d+\.\d+\.\d+", version)
+            ):
                 self.licence_credential = "cycloid-onprem-licence-prod"
             else:
                 self.licence_credential = "cycloid-onprem-licence-staging"
+            log(f"api version={version} branch={branch}: using licence {self.licence_credential}")
         except Exception as e:
             raise Exception(
                 f"failed to decode /version payload from api, reponse:\n{response.text}\n{e}"
