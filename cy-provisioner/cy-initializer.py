@@ -378,8 +378,11 @@ class CycloidProvisionner:
                 "name": "admin-token",
                 "description": "first admin token generated for this cycloid instance.",
                 "canonical": "admin-token",
+                # menu:** too: organization-admin has it, and an API key cannot
+                # grant (teams, roles) more than its own rules.
                 "rules": [
-                    {"action": "organization:**", "effect": "allow", "resources": []}
+                    {"action": "organization:**", "effect": "allow", "resources": []},
+                    {"action": "menu:**", "effect": "allow", "resources": []},
                 ],
             },
         )
